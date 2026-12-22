@@ -41,23 +41,31 @@ func ProtFlags(p Prot) (prot int, flags int) {
 	return protFlags(p)
 }
 
-// Open opens a mmap
+// Open maps length bytes from file descriptor fd at offset with protection p.
+// On emulated targets (aix, illumos, js, plan9, solaris, and wasip1), keep
+// the file open until Munmap returns.
 func Open(fd int, offset int64, length int, p Prot) (data []byte, err error) {
 	prot, flags := ProtFlags(p)
 	return Mmap(fd, offset, length, prot, flags)
 }
 
-//Mmap calls the mmap system call.
+// Mmap maps length bytes from file descriptor fd at offset using prot and
+// flags from ProtFlags. On emulated targets, keep the file open until
+// Munmap returns.
 func Mmap(fd int, offset int64, length int, prot int, flags int) (data []byte, err error) {
 	return mmap(fd, offset, length, prot, flags)
 }
 
-// Msync calls the msync system call.
+// Msync writes changes in b to the file, except for COPY mappings.
+// On emulated targets, only WRITE mappings without COPY are written back,
+// and any write error is returned.
 func Msync(b []byte) (err error) {
 	return msync(b)
 }
 
-// Munmap calls the munmap system call.
+// Munmap unmaps b, which must be a slice returned by Open or Mmap.
+// On emulated targets, it first writes changes as Msync does, always
+// releases the mapping, and returns any write error.
 func Munmap(b []byte) (err error) {
 	return munmap(b)
 }

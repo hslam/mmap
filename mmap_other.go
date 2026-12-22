@@ -7,6 +7,7 @@ package mmap
 
 import (
 	"errors"
+	"io"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -42,7 +43,7 @@ func Offset(offset int64) int64 {
 }
 
 func protFlags(p Prot) (prot int, flags int) {
-	return 0, 0
+	return int(p &^ COPY), int(p & COPY)
 }
 
 type mmapper struct {
@@ -51,25 +52,50 @@ type mmapper struct {
 }
 
 type f struct {
+	mu     sync.Mutex
 	fd     int
 	offset int64
 	buf    []byte
+	synced []byte
+}
+
+func (f *f) writeChanges() error {
+	for i := 0; i < len(f.synced); {
+		if f.buf[i] == f.synced[i] {
+			i++
+			continue
+		}
+		start := i
+		for i < len(f.synced) && f.buf[i] != f.synced[i] {
+			i++
+		}
+		n, err := syscall.Pwrite(f.fd, f.buf[start:i], f.offset+int64(start))
+		if n > 0 {
+			copy(f.synced[start:start+n], f.buf[start:start+n])
+		}
+		if err != nil {
+			return err
+		}
+		if n != i-start {
+			return io.ErrShortWrite
+		}
+	}
+	return nil
 }
 
 func (m *mmapper) Mmap(fd int, offset int64, length int, prot int, flags int) (data []byte, err error) {
-	if length <= 0 {
+	if length <= 0 || offset < 0 {
 		return nil, syscall.EINVAL
 	}
 	pool := assignPool(length)
 	buf := pool.Get().([]byte)
-	cursor, _ := syscall.Seek(fd, 0, os.SEEK_CUR)
-	syscall.Seek(fd, offset, os.SEEK_SET)
-	n, err := syscall.Read(fd, buf)
-	syscall.Seek(fd, cursor, os.SEEK_SET)
+	n, err := syscall.Pread(fd, buf, offset)
 	if err != nil {
+		pool.Put(buf)
 		return nil, err
 	}
 	if n < length {
+		pool.Put(buf)
 		return nil, errors.New("length > file size")
 	}
 	var sl = struct {
@@ -78,14 +104,27 @@ func (m *mmapper) Mmap(fd int, offset int64, length int, prot int, flags int) (d
 		cap  int
 	}{uintptr(unsafe.Pointer(&buf[0])), length, length}
 	b := *(*[]byte)(unsafe.Pointer(&sl))
+	mapping := &f{fd: fd, offset: offset, buf: b}
+	if Prot(prot)&WRITE != 0 && Prot(flags)&COPY == 0 {
+		mapping.synced = pool.Get().([]byte)
+		copy(mapping.synced, b)
+	}
 	p := &b[cap(b)-1]
 	m.Lock()
 	defer m.Unlock()
-	m.active[p] = &f{fd, offset, b}
+	m.active[p] = mapping
 	return b, nil
 }
 
 func (m *mmapper) Msync(b []byte) (err error) {
+	return m.sync(b, false)
+}
+
+func (m *mmapper) Munmap(data []byte) (err error) {
+	return m.sync(data, true)
+}
+
+func (m *mmapper) sync(b []byte, unmap bool) (err error) {
 	if len(b) == 0 || len(b) != cap(b) {
 		return syscall.EINVAL
 	}
@@ -93,37 +132,27 @@ func (m *mmapper) Msync(b []byte) (err error) {
 	m.Lock()
 	f := m.active[p]
 	m.Unlock()
-	if f == nil || f.buf == nil || &f.buf[0] != &b[0] {
+	if f == nil {
 		return syscall.EINVAL
 	}
-	cursor, _ := syscall.Seek(f.fd, 0, os.SEEK_CUR)
-	syscall.Seek(f.fd, f.offset, os.SEEK_SET)
-	_, err = syscall.Write(f.fd, b)
-	syscall.Seek(f.fd, cursor, os.SEEK_SET)
-	return err
-}
-
-func (m *mmapper) Munmap(data []byte) (err error) {
-	if len(data) == 0 || len(data) != cap(data) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.buf == nil || &f.buf[0] != &b[0] {
 		return syscall.EINVAL
 	}
-	p := &data[cap(data)-1]
-	m.Lock()
-	f := m.active[p]
-	m.Unlock()
-	if f == nil || f.buf == nil || &f.buf[0] != &data[0] {
-		return syscall.EINVAL
+	err = f.writeChanges()
+	if !unmap {
+		return err
 	}
-	cursor, _ := syscall.Seek(f.fd, 0, os.SEEK_CUR)
-	syscall.Seek(f.fd, 0, os.SEEK_SET)
-	_, err = syscall.Write(f.fd, data)
-	syscall.Seek(f.fd, cursor, os.SEEK_SET)
 	m.Lock()
 	delete(m.active, p)
 	m.Unlock()
 	pool := assignPool(cap(f.buf))
+	if f.synced != nil {
+		pool.Put(f.synced)
+	}
 	pool.Put(f.buf)
-	f = nil
+	f.buf = nil
 	return err
 }
 
