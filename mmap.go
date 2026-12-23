@@ -29,11 +29,17 @@ func Fd(f *os.File) int {
 }
 
 // Fsize returns the file size.
+// It returns 0 if f.Stat fails or the size does not fit in an int.
 func Fsize(f *os.File) int {
-	cursor, _ := f.Seek(0, os.SEEK_CUR)
-	ret, _ := f.Seek(0, os.SEEK_END)
-	f.Seek(cursor, os.SEEK_SET)
-	return int(ret)
+	info, err := f.Stat()
+	if err != nil {
+		return 0
+	}
+	size := info.Size()
+	if int64(int(size)) != size {
+		return 0
+	}
+	return int(size)
 }
 
 // ProtFlags returns prot and flags by Prot p.

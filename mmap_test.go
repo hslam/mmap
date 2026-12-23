@@ -4,9 +4,57 @@
 package mmap
 
 import (
+	"io"
 	"os"
+	"runtime"
+	"strconv"
 	"testing"
 )
+
+func TestFsize(t *testing.T) {
+	file, err := os.Create(t.TempDir() + "/file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if err := file.Truncate(10); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Seek(3, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 512; i++ {
+			if size := Fsize(file); size != 10 {
+				t.Errorf("Fsize = %d, want 10", size)
+				return
+			}
+		}
+	}()
+	for i := 0; i < 512; i++ {
+		if pos, err := file.Seek(0, io.SeekCurrent); err != nil || pos != 3 {
+			t.Errorf("Seek(0, io.SeekCurrent) = %d, %v, want 3, nil", pos, err)
+			break
+		}
+		runtime.Gosched()
+	}
+	<-done
+
+	if size := Fsize(nil); size != 0 {
+		t.Errorf("Fsize(nil) = %d, want 0", size)
+	}
+	if runtime.GOOS == "linux" && strconv.IntSize == 32 {
+		if err := file.Truncate(1<<32 + 1); err != nil {
+			t.Skip(err)
+		}
+		if size := Fsize(file); size != 0 {
+			t.Errorf("Fsize = %d, want 0 on overflow", size)
+		}
+	}
+}
 
 func TestMmap(t *testing.T) {
 	ProtFlags(READ | WRITE | COPY | EXEC)
