@@ -51,4 +51,14 @@ func TestMmapFileSize(t *testing.T) {
 	if size := Fsize(file); size != 2 {
 		t.Errorf("file size after Open rejected an unaligned offset = %d, want 2", size)
 	}
+	const granularity = 64 * 1024
+	if b, err := Open(Fd(file), -granularity, granularity+3, READ|WRITE); err == nil {
+		Munmap(b)
+		t.Fatal("Open succeeded with a negative offset")
+	} else if err != syscall.EINVAL {
+		t.Errorf("Open with a negative offset returned %v, want EINVAL", err)
+	}
+	if size := Fsize(file); size != 2 {
+		t.Errorf("file size after Open rejected a negative offset = %d, want 2", size)
+	}
 }
