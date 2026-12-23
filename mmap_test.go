@@ -8,6 +8,7 @@ import (
 	"os"
 	"runtime"
 	"strconv"
+	"syscall"
 	"testing"
 )
 
@@ -74,7 +75,12 @@ func TestMmap(t *testing.T) {
 	}
 	m, err := Open(Fd(file), offset, size, READ|WRITE)
 	if err != nil {
-		t.Error(err)
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" {
+		if err := Msync(m[:1]); err != syscall.EINVAL {
+			t.Errorf("Msync(m[:1]) = %v, want EINVAL", err)
+		}
 	}
 	str := "Hello world"
 	copy(m, []byte(str))
@@ -92,6 +98,14 @@ func TestMmap(t *testing.T) {
 	}
 	Msync(m)
 	file.Sync()
+}
+
+func TestMsyncEmpty(t *testing.T) {
+	for _, b := range [][]byte{nil, make([]byte, 0, 1)} {
+		if err := Msync(b); err != syscall.EINVAL {
+			t.Errorf("Msync(empty slice with cap %d) = %v, want EINVAL", cap(b), err)
+		}
+	}
 }
 
 func BenchmarkMmap(b *testing.B) {

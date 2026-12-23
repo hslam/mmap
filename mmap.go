@@ -63,6 +63,9 @@ func Mmap(fd int, offset int64, length int, prot int, flags int) (data []byte, e
 }
 
 // Msync writes changes in b to the file, except for COPY mappings.
+// It returns syscall.EINVAL if b is empty. On Windows and emulated targets,
+// it also returns syscall.EINVAL unless b is the full slice returned by
+// Open or Mmap (not a sub-slice).
 // On emulated targets, only WRITE mappings without COPY are written back,
 // and any write error is returned.
 func Msync(b []byte) (err error) {

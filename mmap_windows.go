@@ -88,6 +88,9 @@ func (m *mmapper) Mmap(fd int, offset int64, length int, prot int, flags int) (d
 }
 
 func (m *mmapper) Msync(b []byte) (err error) {
+	if len(b) == 0 || len(b) != cap(b) {
+		return syscall.EINVAL
+	}
 	slice := (*struct {
 		addr uintptr
 		len  int
