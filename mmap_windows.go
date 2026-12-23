@@ -113,15 +113,15 @@ func (m *mmapper) Munmap(data []byte) (err error) {
 	p := &data[cap(data)-1]
 	m.Lock()
 	b := m.active[p]
-	m.Unlock()
 	if b == nil || &b[0] != &data[0] {
+		m.Unlock()
 		return syscall.EINVAL
 	}
 	err = syscall.UnmapViewOfFile(uintptr(unsafe.Pointer(&b[0])))
 	if err != nil {
+		m.Unlock()
 		return err
 	}
-	m.Lock()
 	delete(m.active, p)
 	m.Unlock()
 	return nil
