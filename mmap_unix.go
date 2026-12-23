@@ -8,7 +8,6 @@ package mmap
 import (
 	"os"
 	"syscall"
-	"unsafe"
 )
 
 const (
@@ -50,7 +49,7 @@ func msync(b []byte) (err error) {
 	if len(b) == 0 {
 		return syscall.EINVAL
 	}
-	_, _, errno := syscall.Syscall(syscall.SYS_MSYNC, uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)), syscall.MS_SYNC)
+	errno := msyncCall(b)
 	if errno != 0 {
 		err = syscall.Errno(errno)
 	}
