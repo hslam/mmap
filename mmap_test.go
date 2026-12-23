@@ -59,12 +59,11 @@ func TestFsize(t *testing.T) {
 
 func TestMmap(t *testing.T) {
 	ProtFlags(READ | WRITE | COPY | EXEC)
-	name := "mmap"
+	name := t.TempDir() + "/mmap"
 	file, err := os.Create(name)
 	if err != nil {
 		t.Error(err)
 	}
-	defer os.Remove(name)
 	defer file.Close()
 	offset := Offset(int64(os.Getpagesize() * 64))
 	size := 11
@@ -109,12 +108,11 @@ func TestMsyncEmpty(t *testing.T) {
 }
 
 func BenchmarkMmap(b *testing.B) {
-	name := "mmap"
+	name := b.TempDir() + "/mmap"
 	file, err := os.Create(name)
 	if err != nil {
 		b.Error(err)
 	}
-	defer os.Remove(name)
 	defer file.Close()
 	size := 11
 	file.Truncate(int64(size))
