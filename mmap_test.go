@@ -72,6 +72,12 @@ func TestMmap(t *testing.T) {
 	if Fsize(file) != size+int(offset) {
 		t.Error(Fsize(file), size+int(offset))
 	}
+	if b, err := Open(Fd(file), -offset, size, READ|WRITE); err == nil {
+		Munmap(b)
+		t.Fatal("Open succeeded with a negative offset")
+	} else if err != syscall.EINVAL {
+		t.Errorf("Open with a negative offset returned %v, want EINVAL", err)
+	}
 	m, err := Open(Fd(file), offset, size, READ|WRITE)
 	if err != nil {
 		t.Fatal(err)

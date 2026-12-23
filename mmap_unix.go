@@ -42,6 +42,9 @@ func protFlags(p Prot) (prot int, flags int) {
 }
 
 func mmap(fd int, offset int64, length int, prot int, flags int) (data []byte, err error) {
+	if offset < 0 {
+		return nil, syscall.EINVAL
+	}
 	return syscall.Mmap(fd, offset, length, prot, flags)
 }
 
