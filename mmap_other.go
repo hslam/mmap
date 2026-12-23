@@ -89,14 +89,17 @@ func (m *mmapper) Mmap(fd int, offset int64, length int, prot int, flags int) (d
 	}
 	pool := assignPool(length)
 	buf := pool.Get().([]byte)
-	n, err := syscall.Pread(fd, buf, offset)
-	if err != nil {
-		pool.Put(buf)
-		return nil, err
-	}
-	if n < length {
-		pool.Put(buf)
-		return nil, errors.New("length > file size")
+	for read := 0; read < length; {
+		n, err := syscall.Pread(fd, buf[read:], offset+int64(read))
+		if err != nil {
+			pool.Put(buf)
+			return nil, err
+		}
+		if n == 0 {
+			pool.Put(buf)
+			return nil, errors.New("length > file size")
+		}
+		read += n
 	}
 	var sl = struct {
 		addr uintptr
