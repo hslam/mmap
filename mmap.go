@@ -50,6 +50,8 @@ func ProtFlags(p Prot) (prot int, flags int) {
 // Open maps length bytes from file descriptor fd at offset with protection p.
 // On emulated targets (aix, illumos, js, plan9, solaris, and wasip1), keep
 // the file open until Munmap returns.
+// On Windows, offset must be aligned (offset == Offset(offset)), or Open
+// returns syscall.EINVAL.
 func Open(fd int, offset int64, length int, p Prot) (data []byte, err error) {
 	prot, flags := ProtFlags(p)
 	return Mmap(fd, offset, length, prot, flags)
@@ -58,6 +60,8 @@ func Open(fd int, offset int64, length int, p Prot) (data []byte, err error) {
 // Mmap maps length bytes from file descriptor fd at offset using prot and
 // flags from ProtFlags. On emulated targets, keep the file open until
 // Munmap returns.
+// On Windows, offset must be aligned (offset == Offset(offset)), or Mmap
+// returns syscall.EINVAL.
 func Mmap(fd int, offset int64, length int, prot int, flags int) (data []byte, err error) {
 	return mmap(fd, offset, length, prot, flags)
 }

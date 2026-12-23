@@ -56,7 +56,7 @@ type mmapper struct {
 }
 
 func (m *mmapper) Mmap(fd int, offset int64, length int, prot int, flags int) (data []byte, err error) {
-	if length <= 0 {
+	if length <= 0 || offset != Offset(offset) {
 		return nil, syscall.EINVAL
 	}
 	handle, err := syscall.CreateFileMapping(syscall.Handle(fd), nil, uint32(prot), uint32((offset+int64(length))>>32), uint32((offset+int64(length))&0xFFFFFFFF), nil)
