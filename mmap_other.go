@@ -8,6 +8,7 @@ package mmap
 import (
 	"errors"
 	"io"
+	"math"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -19,6 +20,8 @@ var (
 	buffers = sync.Map{}
 	assign  int32
 )
+
+var errPastEOF = errors.New("mmap: mapping extends past end of file")
 
 func assignPool(size int) *sync.Pool {
 	for {
@@ -84,8 +87,15 @@ func (f *f) writeChanges() error {
 }
 
 func (m *mmapper) Mmap(fd int, offset int64, length int, prot int, flags int) (data []byte, err error) {
-	if length <= 0 || offset < 0 {
+	if length <= 0 || offset < 0 || offset > math.MaxInt64-int64(length) {
 		return nil, syscall.EINVAL
+	}
+	var stat syscall.Stat_t
+	if err := syscall.Fstat(fd, &stat); err != nil {
+		return nil, err
+	}
+	if offset+int64(length) > stat.Size {
+		return nil, errPastEOF
 	}
 	pool := assignPool(length)
 	buf := pool.Get().([]byte)
@@ -97,7 +107,7 @@ func (m *mmapper) Mmap(fd int, offset int64, length int, prot int, flags int) (d
 		}
 		if n == 0 {
 			pool.Put(buf)
-			return nil, errors.New("length > file size")
+			return nil, errPastEOF
 		}
 		read += n
 	}

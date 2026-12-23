@@ -6,7 +6,9 @@ package mmap
 import (
 	"io"
 	"io/ioutil"
+	"math"
 	"os"
+	"syscall"
 	"testing"
 )
 
@@ -31,6 +33,25 @@ func checkFile(t *testing.T, name, want string) {
 	}
 	if string(data) != want {
 		t.Fatalf("%s contains %q, want %q", name, data, want)
+	}
+}
+
+func TestMmapPastEOF(t *testing.T) {
+	file := testFile(t, t.TempDir()+"/file", "abcd")
+	if b, err := Open(Fd(file), 0, math.MaxInt, READ); err == nil {
+		Munmap(b)
+		t.Fatal("Open succeeded with a length larger than the file")
+	} else if err != errPastEOF {
+		t.Fatalf("Open with length MaxInt returned %v, want %v", err, errPastEOF)
+	}
+	if b, err := Open(Fd(file), 2, 3, READ); err == nil {
+		Munmap(b)
+		t.Fatal("Open succeeded past the end of the file")
+	} else if err != errPastEOF {
+		t.Fatalf("Open at offset 2 with length 3 returned %v, want %v", err, errPastEOF)
+	}
+	if _, err := Open(Fd(file), math.MaxInt64, 2, READ); err != syscall.EINVAL {
+		t.Fatalf("Open with an overflowing range returned %v, want EINVAL", err)
 	}
 }
 

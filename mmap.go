@@ -48,7 +48,7 @@ func ProtFlags(p Prot) (prot int, flags int) {
 }
 
 // Open maps length bytes from file descriptor fd at offset with protection p.
-// On emulated targets (aix, illumos, js, plan9, solaris, and wasip1), keep
+// On emulated targets (aix, illumos, and solaris), keep
 // the file open until Munmap returns.
 // On Windows, offset must be aligned (offset == Offset(offset)), or Open
 // returns syscall.EINVAL.
