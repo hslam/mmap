@@ -116,7 +116,9 @@ func BenchmarkMmap(b *testing.B) {
 	defer file.Close()
 	size := 11
 	file.Truncate(int64(size))
-	file.Sync()
+	if err := file.Sync(); err != nil {
+		b.Fatal(err)
+	}
 	m, err := Open(Fd(file), 0, Fsize(file), READ|WRITE)
 	if err != nil {
 		b.Error(err)
@@ -124,8 +126,14 @@ func BenchmarkMmap(b *testing.B) {
 	str := "Hello world"
 	for i := 0; i < b.N; i++ {
 		copy(m, []byte(str))
-		Msync(m)
-		file.Sync()
+		if err := Msync(m); err != nil {
+			b.Error(err)
+			break
+		}
+		if err := file.Sync(); err != nil {
+			b.Error(err)
+			break
+		}
 	}
 	if err := Munmap(m); err != nil {
 		b.Error(err)
