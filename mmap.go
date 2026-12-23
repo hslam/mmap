@@ -72,6 +72,12 @@ func Mmap(fd int, offset int64, length int, prot int, flags int) (data []byte, e
 // Open or Mmap (not a sub-slice).
 // On emulated targets, only WRITE mappings without COPY are written back,
 // and any write error is returned.
+// Modifying overlapping regions of the same file through multiple mappings
+// is not supported on emulated targets, even with sequential writes.
+// For example, suppose a file holds "00" and A and B both map it.
+// A changes the first byte to '1', and B changes the second byte to '2'.
+// After both call Msync, the file holds "12". Neither sees the other's change.
+// A still sees "10", and B still sees "02".
 func Msync(b []byte) (err error) {
 	return msync(b)
 }
