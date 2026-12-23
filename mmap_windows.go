@@ -66,10 +66,12 @@ func (m *mmapper) Mmap(fd int, offset int64, length int, prot int, flags int) (d
 
 	addr, err := syscall.MapViewOfFile(handle, uint32(flags), uint32(offset>>32), uint32(offset&0xFFFFFFFF), uintptr(length))
 	if err != nil {
+		syscall.CloseHandle(handle)
 		return nil, err
 	}
 	err = syscall.CloseHandle(syscall.Handle(handle))
 	if err != nil {
+		syscall.UnmapViewOfFile(addr)
 		return nil, err
 	}
 	var sl = struct {
