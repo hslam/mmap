@@ -49,6 +49,8 @@ func ProtFlags(p Prot) (prot int, flags int) {
 
 // Open maps length bytes from file descriptor fd at offset with protection p.
 // WRITE without COPY requires fd to be open for writing.
+// On native Unix targets, Open does not extend the file. See Mmap for
+// behavior when mapping past EOF.
 // On emulated targets (aix, illumos, and solaris), keep
 // the file open until Munmap returns.
 // On Windows, offset must be aligned (offset == Offset(offset)), or Open
@@ -63,6 +65,10 @@ func Open(fd int, offset int64, length int, p Prot) (data []byte, err error) {
 // Munmap returns.
 // A shared writable mapping (WRITE without COPY) requires fd to be open
 // for writing.
+// On native Unix targets, Mmap does not extend the file. If the file is
+// shorter than offset+length, extend it first (for example, with Truncate).
+// Within the last page, bytes past EOF are not stored in the file.
+// Accessing a page entirely past EOF may raise SIGBUS.
 // On Windows, offset must be aligned (offset == Offset(offset)), or Mmap
 // returns syscall.EINVAL.
 func Mmap(fd int, offset int64, length int, prot int, flags int) (data []byte, err error) {
@@ -70,6 +76,8 @@ func Mmap(fd int, offset int64, length int, prot int, flags int) (data []byte, e
 }
 
 // Msync writes changes in b to the file, except for COPY mappings.
+// On native Unix targets, Msync may succeed even when part of b lies past
+// EOF, without extending the file or writing bytes past EOF.
 // It returns syscall.EINVAL if b is empty. On Windows and emulated targets,
 // it also returns syscall.EINVAL unless b is the full slice returned by
 // Open or Mmap (not a sub-slice).
