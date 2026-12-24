@@ -16,7 +16,9 @@ const (
 	READ Prot = 1 << iota
 	// WRITE represents the write prot
 	WRITE
-	// COPY represents the copy prot
+	// COPY represents the copy prot. Use READ|WRITE|COPY for a writable
+	// private copy on all targets. Changes are never saved to the file.
+	// READ|COPY is read-only on Linux and macOS, but writable on Windows.
 	COPY
 	// EXEC represents the exec prot
 	EXEC
@@ -53,8 +55,8 @@ func ProtFlags(p Prot) (prot int, flags int) {
 // behavior when mapping past EOF.
 // On emulated targets (aix, illumos, and solaris), keep
 // the file open until Munmap returns.
-// On Windows, offset must be aligned (offset == Offset(offset)), or Open
-// returns syscall.EINVAL.
+// On Windows, Linux, and macOS, offset must be aligned
+// (offset == Offset(offset)), or Open returns syscall.EINVAL.
 func Open(fd int, offset int64, length int, p Prot) (data []byte, err error) {
 	prot, flags := ProtFlags(p)
 	return Mmap(fd, offset, length, prot, flags)
@@ -69,8 +71,10 @@ func Open(fd int, offset int64, length int, p Prot) (data []byte, err error) {
 // shorter than offset+length, extend it first (for example, with Truncate).
 // Within the last page, bytes past EOF are not stored in the file.
 // Accessing a page entirely past EOF may raise SIGBUS.
-// On Windows, offset must be aligned (offset == Offset(offset)), or Mmap
-// returns syscall.EINVAL.
+// On Windows, Linux, and macOS, offset must be aligned
+// (offset == Offset(offset)), or Mmap returns syscall.EINVAL.
+// Other native Unix targets may accept an unaligned offset.
+// Emulated targets do not require alignment.
 func Mmap(fd int, offset int64, length int, prot int, flags int) (data []byte, err error) {
 	return mmap(fd, offset, length, prot, flags)
 }
@@ -81,6 +85,8 @@ func Mmap(fd int, offset int64, length int, prot int, flags int) (data []byte, e
 // It returns syscall.EINVAL if b is empty. On Windows and emulated targets,
 // it also returns syscall.EINVAL unless b is the full slice returned by
 // Open or Mmap (not a sub-slice).
+// On Linux and macOS, Msync returns syscall.EINVAL if the start of b is not
+// page-aligned. Other native Unix targets may differ.
 // On emulated targets, only WRITE mappings without COPY are written back,
 // and any write error is returned.
 // Modifying overlapping regions of the same file through multiple mappings
