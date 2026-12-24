@@ -55,6 +55,36 @@ func TestMmapPastEOF(t *testing.T) {
 	}
 }
 
+func TestMmapReadOnlyFile(t *testing.T) {
+	name := t.TempDir() + "/file"
+	testFile(t, name, "a")
+	file, err := os.Open(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+
+	if b, err := Open(Fd(file), 0, 1, READ|WRITE); err == nil {
+		Munmap(b)
+		t.Fatal("Open allowed a shared writable mapping of a read-only file")
+	} else if err != syscall.EACCES {
+		t.Fatalf("Open returned %v, want EACCES", err)
+	}
+	for _, p := range []Prot{READ, READ | WRITE | COPY} {
+		b, err := Open(Fd(file), 0, 1, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p&COPY != 0 {
+			b[0] = 'b'
+		}
+		if err := Munmap(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkFile(t, name, "a")
+}
+
 func TestWriteback(t *testing.T) {
 	for _, test := range []struct {
 		name            string

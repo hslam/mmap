@@ -48,6 +48,7 @@ func ProtFlags(p Prot) (prot int, flags int) {
 }
 
 // Open maps length bytes from file descriptor fd at offset with protection p.
+// WRITE without COPY requires fd to be open for writing.
 // On emulated targets (aix, illumos, and solaris), keep
 // the file open until Munmap returns.
 // On Windows, offset must be aligned (offset == Offset(offset)), or Open
@@ -60,6 +61,8 @@ func Open(fd int, offset int64, length int, p Prot) (data []byte, err error) {
 // Mmap maps length bytes from file descriptor fd at offset using prot and
 // flags from ProtFlags. On emulated targets, keep the file open until
 // Munmap returns.
+// A shared writable mapping (WRITE without COPY) requires fd to be open
+// for writing.
 // On Windows, offset must be aligned (offset == Offset(offset)), or Mmap
 // returns syscall.EINVAL.
 func Mmap(fd int, offset int64, length int, prot int, flags int) (data []byte, err error) {

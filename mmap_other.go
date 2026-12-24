@@ -97,6 +97,18 @@ func (m *mmapper) Mmap(fd int, offset int64, length int, prot int, flags int) (d
 	if offset+int64(length) > stat.Size {
 		return nil, errPastEOF
 	}
+	writeback := Prot(prot)&WRITE != 0 && Prot(flags)&COPY == 0
+	if writeback {
+		// Use a zero-byte Pwrite to check whether fd is open for writing before
+		// allocating and reading. Fstat already validated fd, so translate EBADF
+		// to EACCES to match mmap(2) for shared writable mappings.
+		if _, err := syscall.Pwrite(fd, nil, offset); err != nil {
+			if err == syscall.EBADF {
+				return nil, syscall.EACCES
+			}
+			return nil, err
+		}
+	}
 	pool := assignPool(length)
 	buf := pool.Get().([]byte)
 	for read := 0; read < length; {
@@ -118,7 +130,7 @@ func (m *mmapper) Mmap(fd int, offset int64, length int, prot int, flags int) (d
 	}{uintptr(unsafe.Pointer(&buf[0])), length, length}
 	b := *(*[]byte)(unsafe.Pointer(&sl))
 	mapping := &f{fd: fd, offset: offset, buf: b}
-	if Prot(prot)&WRITE != 0 && Prot(flags)&COPY == 0 {
+	if writeback {
 		mapping.synced = pool.Get().([]byte)
 		copy(mapping.synced, b)
 	}
